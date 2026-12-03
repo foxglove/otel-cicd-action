@@ -37,14 +37,13 @@ function jobIdsForAnnotations(
   jobs: readonly { id: number; conclusion: string | null }[],
   mode: AnnotationMode
 ): number[] {
-  switch (mode) {
-    case "none":
-      return [];
-    case "all":
-      return jobs.map((job) => job.id);
-    case "failed":
-      return jobs.filter((job) => !CONCLUSIONS_WITHOUT_ANNOTATIONS.has(job.conclusion)).map((job) => job.id);
+  if (mode === "none") {
+    return [];
   }
+  if (mode === "all") {
+    return jobs.map((job) => job.id);
+  }
+  return jobs.filter((job) => !CONCLUSIONS_WITHOUT_ANNOTATIONS.has(job.conclusion)).map((job) => job.id);
 }
 
 function isOctokitError(err: unknown): err is RequestError {

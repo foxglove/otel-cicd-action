@@ -117905,14 +117905,13 @@ function parseAnnotationMode(value) {
  * Returns the IDs of the jobs whose check annotations to fetch. Each one costs one API request.
  */
 function jobIdsForAnnotations(jobs, mode) {
-    switch (mode) {
-        case "none":
-            return [];
-        case "all":
-            return jobs.map((job) => job.id);
-        case "failed":
-            return jobs.filter((job) => !CONCLUSIONS_WITHOUT_ANNOTATIONS.has(job.conclusion)).map((job) => job.id);
+    if (mode === "none") {
+        return [];
     }
+    if (mode === "all") {
+        return jobs.map((job) => job.id);
+    }
+    return jobs.filter((job) => !CONCLUSIONS_WITHOUT_ANNOTATIONS.has(job.conclusion)).map((job) => job.id);
 }
 function isOctokitError(err) {
     return !!err && typeof err === "object" && "status" in err;
