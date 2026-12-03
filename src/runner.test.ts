@@ -19,7 +19,7 @@ process.env["OTEL_ID_SEED"] = "123"; // seed for stable otel ids generation
 
 // The module being tested should be imported dynamically. This ensures that the
 // mocks are used in place of any actual dependencies.
-const { run, isOctokitError } = await import("./runner");
+const { run, isOctokitError, jobIdsForAnnotations, parseAnnotationMode } = await import("./runner");
 
 describe("isOctokitError", () => {
   it("returns true", () => {
@@ -34,6 +34,32 @@ describe("isOctokitError", () => {
   });
   it("returns false", () => {
     expect(isOctokitError("")).toBe(false);
+  });
+});
+
+describe("jobIdsForAnnotations", () => {
+  const jobs = [
+    { id: 1, conclusion: "success" },
+    { id: 2, conclusion: "failure" },
+    { id: 3, conclusion: "skipped" },
+    { id: 4, conclusion: "cancelled" },
+  ];
+
+  it.each([
+    ["failed", [2, 4]],
+    ["all", [1, 2, 3, 4]],
+    ["none", []],
+  ] as const)("returns the jobs to read in %s mode", (mode, expected) => {
+    expect(jobIdsForAnnotations(jobs, mode)).toEqual(expected);
+  });
+});
+
+describe("parseAnnotationMode", () => {
+  it("defaults to failed", () => {
+    expect(parseAnnotationMode("")).toBe("failed");
+  });
+  it("rejects an unknown mode", () => {
+    expect(() => parseAnnotationMode("some")).toThrow("annotations must be one of failed, all, none");
   });
 });
 
