@@ -117884,6 +117884,8 @@ class DeterministicIdGenerator {
     }
 }
 
+/** Job conclusions whose check annotations are not fetched. */
+const CONCLUSIONS_WITHOUT_ANNOTATIONS = new Set(["success", "skipped"]);
 function isOctokitError(err) {
     return !!err && typeof err === "object" && "status" in err;
 }
@@ -117893,8 +117895,11 @@ async function fetchGithub(token, runId) {
     const workflowRun = await getWorkflowRun(context$1, octokit, runId);
     info("Get jobs");
     const jobs = await listJobsForWorkflowRun(context$1, octokit, runId);
-    info("Get job annotations");
-    const jobsId = (jobs ?? []).map((job) => job.id);
+    // Reading annotations costs one request per job, so skip jobs that succeeded or were skipped.
+    info("Get annotations of jobs that did not succeed");
+    const jobsId = (jobs ?? [])
+        .filter((job) => !CONCLUSIONS_WITHOUT_ANNOTATIONS.has(job.conclusion))
+        .map((job) => job.id);
     let jobAnnotations = {};
     try {
         jobAnnotations = await getJobsAnnotations(context$1, octokit, jobsId);

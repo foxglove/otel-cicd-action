@@ -8,6 +8,9 @@ import { getJobsAnnotations, getPRsLabels, getWorkflowRun, listJobsForWorkflowRu
 import { traceWorkflowRun } from "./trace/workflow";
 import { createTracerProvider, stringToRecord } from "./tracer";
 
+/** Job conclusions whose check annotations are not fetched. */
+const CONCLUSIONS_WITHOUT_ANNOTATIONS = new Set<string | null>(["success", "skipped"]);
+
 function isOctokitError(err: unknown): err is RequestError {
   return !!err && typeof err === "object" && "status" in err;
 }
@@ -21,8 +24,11 @@ async function fetchGithub(token: string, runId: number) {
   core.info("Get jobs");
   const jobs = await listJobsForWorkflowRun(context, octokit, runId);
 
-  core.info("Get job annotations");
-  const jobsId = (jobs ?? []).map((job) => job.id);
+  // Reading annotations costs one request per job, so skip jobs that succeeded or were skipped.
+  core.info("Get annotations of jobs that did not succeed");
+  const jobsId = (jobs ?? [])
+    .filter((job) => !CONCLUSIONS_WITHOUT_ANNOTATIONS.has(job.conclusion))
+    .map((job) => job.id);
   let jobAnnotations = {};
   try {
     jobAnnotations = await getJobsAnnotations(context, octokit, jobsId);
