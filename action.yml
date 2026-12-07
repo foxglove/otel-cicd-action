@@ -26,6 +26,12 @@ inputs:
   extraAttributes:
     description: Extra resource attributes to add to each span
     required: false
+  annotations:
+    description: >-
+      Which jobs' check annotations to add to job spans. Each job read costs one GitHub API request.
+      `failed` reads jobs that did not succeed or skip, `all` reads every job, `none` reads no jobs.
+    required: false
+    default: failed
 outputs:
   traceId:
     description: The OpenTelemetry Trace ID of the root span

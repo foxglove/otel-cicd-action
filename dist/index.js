@@ -117884,17 +117884,46 @@ class DeterministicIdGenerator {
     }
 }
 
+/** Job conclusions whose check annotations are not fetched in `failed` mode. */
+const CONCLUSIONS_WITHOUT_ANNOTATIONS = new Set(["success", "skipped"]);
+const ANNOTATION_MODES = ["failed", "all", "none"];
+function isAnnotationMode(value) {
+    return ANNOTATION_MODES.includes(value);
+}
+/**
+ * Parses the `annotations` input. An empty value means `failed`.
+ * @throws Error when the value is not `failed`, `all` or `none`.
+ */
+function parseAnnotationMode(value) {
+    const mode = value || "failed";
+    if (!isAnnotationMode(mode)) {
+        throw new Error(`annotations must be one of ${ANNOTATION_MODES.join(", ")}, got "${value}"`);
+    }
+    return mode;
+}
+/**
+ * Returns the IDs of the jobs whose check annotations to fetch. Each one costs one API request.
+ */
+function jobIdsForAnnotations(jobs, mode) {
+    if (mode === "none") {
+        return [];
+    }
+    if (mode === "all") {
+        return jobs.map((job) => job.id);
+    }
+    return jobs.filter((job) => !CONCLUSIONS_WITHOUT_ANNOTATIONS.has(job.conclusion)).map((job) => job.id);
+}
 function isOctokitError(err) {
     return !!err && typeof err === "object" && "status" in err;
 }
-async function fetchGithub(token, runId) {
+async function fetchGithub(token, runId, annotationMode) {
     const octokit = getOctokit(token);
     info(`Get workflow run for ${runId}`);
     const workflowRun = await getWorkflowRun(context$1, octokit, runId);
     info("Get jobs");
     const jobs = await listJobsForWorkflowRun(context$1, octokit, runId);
-    info("Get job annotations");
-    const jobsId = (jobs ?? []).map((job) => job.id);
+    info(`Get job annotations (${annotationMode})`);
+    const jobsId = jobIdsForAnnotations(jobs ?? [], annotationMode);
     let jobAnnotations = {};
     try {
         jobAnnotations = await getJobsAnnotations(context$1, octokit, jobsId);
@@ -117931,8 +117960,9 @@ async function run() {
         const runId = Number.parseInt(getInput("runId") || `${context$1.runId}`, 10);
         const extraAttributes = stringToRecord(getInput("extraAttributes"));
         const ghToken = getInput("githubToken") || process.env["GITHUB_TOKEN"] || "";
+        const annotationMode = parseAnnotationMode(getInput("annotations"));
         info("Use Github API to fetch workflow data");
-        const { workflowRun, jobs, jobAnnotations, prLabels } = await fetchGithub(ghToken, runId);
+        const { workflowRun, jobs, jobAnnotations, prLabels } = await fetchGithub(ghToken, runId, annotationMode);
         info(`Create tracer provider for ${otlpEndpoint}`);
         const attributes = {
             [ATTR_SERVICE_NAME]: otelServiceName || workflowRun.name || `${workflowRun.workflow_id}`,

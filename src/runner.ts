@@ -8,11 +8,49 @@ import { getJobsAnnotations, getPRsLabels, getWorkflowRun, listJobsForWorkflowRu
 import { traceWorkflowRun } from "./trace/workflow";
 import { createTracerProvider, stringToRecord } from "./tracer";
 
+/** Job conclusions whose check annotations are not fetched in `failed` mode. */
+const CONCLUSIONS_WITHOUT_ANNOTATIONS = new Set<string | null>(["success", "skipped"]);
+
+const ANNOTATION_MODES = ["failed", "all", "none"] as const;
+type AnnotationMode = (typeof ANNOTATION_MODES)[number];
+
+function isAnnotationMode(value: string): value is AnnotationMode {
+  return (ANNOTATION_MODES as readonly string[]).includes(value);
+}
+
+/**
+ * Parses the `annotations` input. An empty value means `failed`.
+ * @throws Error when the value is not `failed`, `all` or `none`.
+ */
+function parseAnnotationMode(value: string): AnnotationMode {
+  const mode = value || "failed";
+  if (!isAnnotationMode(mode)) {
+    throw new Error(`annotations must be one of ${ANNOTATION_MODES.join(", ")}, got "${value}"`);
+  }
+  return mode;
+}
+
+/**
+ * Returns the IDs of the jobs whose check annotations to fetch. Each one costs one API request.
+ */
+function jobIdsForAnnotations(
+  jobs: readonly { id: number; conclusion: string | null }[],
+  mode: AnnotationMode
+): number[] {
+  if (mode === "none") {
+    return [];
+  }
+  if (mode === "all") {
+    return jobs.map((job) => job.id);
+  }
+  return jobs.filter((job) => !CONCLUSIONS_WITHOUT_ANNOTATIONS.has(job.conclusion)).map((job) => job.id);
+}
+
 function isOctokitError(err: unknown): err is RequestError {
   return !!err && typeof err === "object" && "status" in err;
 }
 
-async function fetchGithub(token: string, runId: number) {
+async function fetchGithub(token: string, runId: number, annotationMode: AnnotationMode) {
   const octokit = getOctokit(token);
 
   core.info(`Get workflow run for ${runId}`);
@@ -21,8 +59,8 @@ async function fetchGithub(token: string, runId: number) {
   core.info("Get jobs");
   const jobs = await listJobsForWorkflowRun(context, octokit, runId);
 
-  core.info("Get job annotations");
-  const jobsId = (jobs ?? []).map((job) => job.id);
+  core.info(`Get job annotations (${annotationMode})`);
+  const jobsId = jobIdsForAnnotations(jobs ?? [], annotationMode);
   let jobAnnotations = {};
   try {
     jobAnnotations = await getJobsAnnotations(context, octokit, jobsId);
@@ -58,9 +96,10 @@ async function run() {
     const runId = Number.parseInt(core.getInput("runId") || `${context.runId}`, 10);
     const extraAttributes = stringToRecord(core.getInput("extraAttributes"));
     const ghToken = core.getInput("githubToken") || process.env["GITHUB_TOKEN"] || "";
+    const annotationMode = parseAnnotationMode(core.getInput("annotations"));
 
     core.info("Use Github API to fetch workflow data");
-    const { workflowRun, jobs, jobAnnotations, prLabels } = await fetchGithub(ghToken, runId);
+    const { workflowRun, jobs, jobAnnotations, prLabels } = await fetchGithub(ghToken, runId, annotationMode);
 
     core.info(`Create tracer provider for ${otlpEndpoint}`);
     const attributes: Attributes = {
@@ -96,4 +135,4 @@ async function run() {
   }
 }
 
-export { run, isOctokitError };
+export { run, isOctokitError, jobIdsForAnnotations, parseAnnotationMode };
